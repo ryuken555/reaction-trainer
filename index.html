@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111111">
+
+<title>Reaction Start Trainer</title>
+
+<style>
+body{
+    margin:0;
+    font-family:sans-serif;
+    background:#111;
+    color:white;
+}
+
+.screen{
+    display:none;
+    min-height:100vh;
+    box-sizing:border-box;
+}
+
+.active{
+    display:flex;
+}
+
+#settingsScreen{
+    flex-direction:column;
+    padding:24px;
+    gap:20px;
+}
+
+h1{
+    text-align:center;
+}
+
+label{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    font-size:1.1rem;
+}
+
+input{
+    font-size:1.3rem;
+    padding:10px;
+}
+
+button{
+    font-size:1.3rem;
+    padding:14px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+}
+
+.start-btn{
+    background:#28a745;
+    color:white;
+}
+
+.stop-btn{
+    background:#dc3545;
+    color:white;
+    width:220px;
+}
+
+#trainingScreen{
+    flex-direction:column;
+    justify-content:space-between;
+    align-items:center;
+    padding:20px;
+}
+
+#counter{
+    font-size:2rem;
+}
+
+#arrow{
+    font-size:min(45vw,45vh);
+    font-weight:bold;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex:1;
+}
+
+#resultScreen{
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    gap:20px;
+    text-align:center;
+}
+
+.return-btn{
+    background:#007bff;
+    color:white;
+}
+</style>
+</head>
+
+<body>
+
+<div id="settingsScreen" class="screen active">
+    <h1>リアクションスタート</h1>
+
+    <label>
+        間隔(ms)
+        <input type="number" id="duration" value="1000" min="500" max="5000">
+    </label>
+
+    <label>
+        回数
+        <input type="number" id="times" value="30" min="1" max="1000">
+    </label>
+
+    <label>
+        ランダム度(0～10)
+        <input type="number" id="band" value="5" min="0" max="10">
+    </label>
+
+    <button class="start-btn" id="startBtn">
+        スタート
+    </button>
+</div>
+
+<div id="trainingScreen" class="screen">
+
+    <div id="counter">0 / 0</div>
+
+    <div id="arrow">●</div>
+
+    <button class="stop-btn" id="stopBtn">
+        中断
+    </button>
+
+</div>
+
+<div id="resultScreen" class="screen">
+
+    <h1>トレーニング終了</h1>
+
+    <div id="resultText"></div>
+
+    <button class="return-btn" id="returnBtn">
+        設定画面へ戻る
+    </button>
+
+</div>
+
+<script>
+
+const settingsScreen = document.getElementById('settingsScreen');
+const trainingScreen = document.getElementById('trainingScreen');
+const resultScreen = document.getElementById('resultScreen');
+
+const durationInput = document.getElementById('duration');
+const timesInput = document.getElementById('times');
+const bandInput = document.getElementById('band');
+
+const counter = document.getElementById('counter');
+const arrow = document.getElementById('arrow');
+
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const returnBtn = document.getElementById('returnBtn');
+
+const resultText = document.getElementById('resultText');
+
+let stopped = false;
+
+function showScreen(screen){
+
+    settingsScreen.classList.remove('active');
+    trainingScreen.classList.remove('active');
+    resultScreen.classList.remove('active');
+
+    screen.classList.add('active');
+}
+
+function sleep(ms){
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function beep(){
+
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = "square";
+    osc.frequency.value = 1600;
+
+    gain.gain.value = 0.15;
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start();
+
+    setTimeout(() => {
+        osc.stop();
+        ctx.close();
+    }, 100);
+}
+
+function randomArrow(){
+
+    const r = Math.random();
+
+    if(r < 0.25){
+        arrow.style.color = "#ff4040";
+        return "→";
+    }
+    else if(r < 0.5){
+        arrow.style.color = "#40a0ff";
+        return "←";
+    }
+    else if(r < 0.75){
+        arrow.style.color = "#40ff40";
+        return "↑";
+    }
+    else{
+        arrow.style.color = "#ffd040";
+        return "↓";
+    }
+}
+
+async function startTraining(){
+
+    let duration =
+        Math.min(
+            5000,
+            Math.max(
+                500,
+                parseInt(durationInput.value)
+            )
+        );
+
+    let times =
+        Math.min(
+            1000,
+            Math.max(
+                1,
+                parseInt(timesInput.value)
+            )
+        );
+
+    let band =
+        Math.min(
+            10,
+            Math.max(
+                0,
+                parseInt(bandInput.value)
+            )
+        );
+
+    stopped = false;
+
+    showScreen(trainingScreen);
+
+    try{
+        if(document.documentElement.requestFullscreen){
+            document.documentElement.requestFullscreen();
+        }
+    }
+    catch(e){}
+
+    for(let i=1;i<=times;i++){
+
+        if(stopped){
+            showScreen(settingsScreen);
+            return;
+        }
+
+        counter.textContent = `${i} / ${times}`;
+        arrow.textContent = "●";
+        arrow.style.color = "white";
+
+        const rnd = Math.random() * 2 - 1;
+
+        const nextDuration =
+            duration *
+            (1 + rnd * band * 0.05);
+
+        await sleep(nextDuration);
+
+        if(stopped){
+            showScreen(settingsScreen);
+            return;
+        }
+
+        arrow.textContent = randomArrow();
+
+        beep();
+
+        await sleep(600);
+    }
+
+    resultText.textContent =
+        `${times} 回実施しました`;
+
+    showScreen(resultScreen);
+
+    if(document.fullscreenElement){
+        document.exitFullscreen();
+    }
+}
+
+startBtn.addEventListener("click", startTraining);
+
+stopBtn.addEventListener("click", () => {
+
+    stopped = true;
+
+    if(document.fullscreenElement){
+        document.exitFullscreen();
+    }
+});
+
+returnBtn.addEventListener("click", () => {
+    showScreen(settingsScreen);
+});
+
+</script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
+}
+</script>
+</body>
+</html>
